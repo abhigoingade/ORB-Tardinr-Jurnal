@@ -1,0 +1,48 @@
+name: Build Mac DMG
+on: workflow_dispatch
+jobs:
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          unzip -o ORB-Journal-App.zip
+          mkdir -p mac/build
+          cp -R ORB-Journal-App/www mac/www
+          cp ORB-Journal-App/assets/icon-only.png mac/build/icon.png
+          cd mac
+          cat > main.js <<'EOF'
+          const { app, BrowserWindow } = require('electron');
+          const open = () => new BrowserWindow({ width: 1200, height: 850 }).loadFile('www/index.html');
+          app.whenReady().then(() => {
+            open();
+            app.on('activate', () => BrowserWindow.getAllWindows().length || open());
+          });
+          app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
+          EOF
+          cat > package.json <<'EOF'
+          {
+            "name": "orb-journal",
+            "version": "1.0.0",
+            "main": "main.js",
+            "author": "Abhijeet Goingade",
+            "devDependencies": { "electron": "33.4.11", "electron-builder": "25.1.8" },
+            "build": {
+              "appId": "com.abhijeet.orbjournal",
+              "productName": "ORB Journal",
+              "files": ["main.js", "www/**"]
+            }
+          }
+          EOF
+          npm install
+          npx electron-builder --mac dmg --universal --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ORB-Journal-DMG
+          path: mac/dist/*.dmg
